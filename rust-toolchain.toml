@@ -1,0 +1,3 @@
+[toolchain]
+channel = "qnx-700"
+targets = ["x86_64-pc-nto-qnx700"]

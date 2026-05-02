@@ -1,0 +1,16 @@
+[package]
+name = "qnx_app"
+version = "0.1.0"
+edition = "2021"
+
+
+[build-dependencies]
+libc = {path ="../../libc", default-features = false}
+
+
+[dependencies]
+qnx_libs = { path = "../qnx_libs" }
+festo_sim = { path = "../festo_sim", features = []}
+
+libc = {path ="../../libc", default-features = false}
+# bitflags = "2.8.0"

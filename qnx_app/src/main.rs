@@ -1,6 +1,10 @@
 
 mod examples;
 
+mod hal;
+
+use hal::gpio;
+
 use festo_sim::simulation_start;
 use libc::{c_int, c_void, sigevent, sigval};
 
@@ -26,11 +30,13 @@ use std::{
 
 use std::sync::mpsc::channel;
 
+use crate::hal::{gpio::GPIORegister};
+
 // pub const SIGEV_PULSE: i32 = 4;
 const INTR_GPIO_PORT0: i32 = 97;
 
-const GPIO0_ADDRESS: u64 = 0x44E07000;
-const GPIO1_ADDRESS: u64 = 0x4804C000;
+const GPIO0_ADDRESS: usize = 0x44E07000;
+const GPIO1_ADDRESS: usize = 0x4804C000;
 const GPIO_LENGTH: usize = 0x1000;
 const GPIO_SET_DATAOUT: usize = 0x194;
 const GPIO_CLEAR_DATAOUT: usize = 0x190;
@@ -54,10 +60,11 @@ fn handle_interrupt(pulse_code: i8, ir_id: i32) {
             panic!("No gpio bank match for pulse code!")
         }
     };
-    let gpio_bank = mmap_device_io(GPIO_LENGTH, gpio_bank_address);
+    let gpio = GPIORegister::new(gpio_bank_address);
 
-    let reg = in32(gpio_bank + GPIO_IRQSTATUS_1);
-    out32(gpio_bank + GPIO_IRQSTATUS_1, 0xffffffff); //clear all interrupts.
+    let reg = gpio.get_pending_interrupts();
+    gpio.clear_all_pending_interrupts();
+
     interrupt_unmask(irq, ir_id); //unmask interrupt.
     println!("Pulse Code: {:}, StatusReg: {:#032b}", pulse_code, reg);
 }
@@ -119,17 +126,18 @@ fn main() {
         });
     }
 
-    let gpio_bank_0 = mmap_device_io(GPIO_LENGTH, GPIO0_ADDRESS);
-    let gpio_bank_1 = mmap_device_io(GPIO_LENGTH, GPIO1_ADDRESS);
 
-    out32(
-        gpio_bank_0 + GPIO_IRQSTATUS_SET_1,
-        bit_mask(BUTTON_START_PIN),
-    );
-    out32(gpio_bank_0 + GPIO_RISING_DETECT, bit_mask(BUTTON_START_PIN));
-    println!("Rising: {:#032b}", in32(gpio_bank_0 + GPIO_RISING_DETECT));
+    
+    let gpio0 =GPIORegister::new(GPIO0_ADDRESS);
+    let gpio1 = GPIORegister::new(GPIO1_ADDRESS);
 
-    out32(gpio_bank_1 + GPIO_SET_DATAOUT, bit_mask(MOTOR_RIGHT_PIN));
+
+
+    gpio0.set_interrupt(BUTTON_START_PIN, &[gpio::InterruptTrigger::RisingEdge, gpio::InterruptTrigger::FallingEdge]);
+    
+
+
+    gpio1.set_pin_output_high(MOTOR_RIGHT_PIN);
 
     let conid = name_open("rust_server", 0);
 
@@ -151,9 +159,9 @@ fn main() {
     // let mut msg: MsgHeader = Default::default();
 
      loop {
-        out32(gpio_bank_1 + GPIO_SET_DATAOUT, bit_mask(LED_GREEN));
+        gpio1.set_pin_output_high(LED_GREEN);
         thread::sleep(Duration::from_millis(1000));
-        out32(gpio_bank_1 + GPIO_CLEAR_DATAOUT, bit_mask(LED_GREEN));
+        gpio1.set_pin_output_low(LED_GREEN);
         thread::sleep(Duration::from_millis(1000));
         println!("Hello World!");
     }

@@ -307,6 +307,7 @@ macro_rules! gpio {
             use crate::hal::gpio::Pin;
 
             // GPIO parts
+            #[allow(dead_code)]
             pub struct Parts {
                 $(
                     /// Pin
@@ -401,11 +402,3 @@ gpio!(GPIO1, gpio1, [
     (p31, 31),
 ]);
 
-pub mod testing {
-    use crate::hal::gpio::{self, gpio0, Peripherals, GPIO0};
-    pub fn doit() {
-        let dp = Peripherals::take().unwrap();
-        let mut gpio1 = dp.gpio1.split();
-        gpio1.p12.set_high();
-    }
-}

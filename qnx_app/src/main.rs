@@ -30,7 +30,7 @@ use std::{
 
 use std::sync::mpsc::channel;
 
-use crate::hal::{gpio::GPIORegister};
+use crate::hal::gpio::{GPIORegister, Peripherals};
 
 // pub const SIGEV_PULSE: i32 = 4;
 const INTR_GPIO_PORT0: i32 = 97;
@@ -45,10 +45,10 @@ const GPIO_RISING_DETECT: usize = 0x148;
 const GPIO_IRQSTATUS_SET_1: usize = 0x38;
 const GPIO_IRQSTATUS_1: usize = 0x30;
 
-const MOTOR_RIGHT_PIN: u32 = 12;
-const LIGHT_BARRIER_FRONT_PIN: u32 = 2;
-const LIGHT_BARRIER_HEIGHT_PIN: u32 = 3;
-const BUTTON_START_PIN: u32 = 22;
+const MOTOR_RIGHT_PIN: u8 = 12;
+const LIGHT_BARRIER_FRONT_PIN: u8 = 2;
+const LIGHT_BARRIER_HEIGHT_PIN: u8 = 3;
+const BUTTON_START_PIN: u8 = 22;
 
 const PULSE_CODE_INTR_POTR0: i8 = 10;
 const PULSE_CODE_HELLO: i8 = 1;
@@ -129,15 +129,18 @@ fn main() {
 
     
     let gpio0 =GPIORegister::new(GPIO0_ADDRESS);
-    let gpio1 = GPIORegister::new(GPIO1_ADDRESS);
 
 
 
     gpio0.set_interrupt(BUTTON_START_PIN, &[gpio::InterruptTrigger::RisingEdge, gpio::InterruptTrigger::FallingEdge]);
     
+    
+    let dp = Peripherals::take().unwrap();
+    let mut gpio1 = dp.gpio1.split();
+    gpio1.p12.set_high();
 
-
-    gpio1.set_pin_output_high(MOTOR_RIGHT_PIN);
+    let mut led = hal::led::LED::new(gpio1.p18);
+    led.blink(500);
 
     let conid = name_open("rust_server", 0);
 
@@ -159,10 +162,12 @@ fn main() {
     // let mut msg: MsgHeader = Default::default();
 
      loop {
-        gpio1.set_pin_output_high(LED_GREEN);
-        thread::sleep(Duration::from_millis(1000));
-        gpio1.set_pin_output_low(LED_GREEN);
-        thread::sleep(Duration::from_millis(1000));
+        // gpio1.set_pin_output_high(LED_GREEN);
+        // thread::sleep(Duration::from_millis(1000));
+        // gpio1.set_pin_output_low(LED_GREEN);
+        thread::sleep(Duration::from_millis(5000));
         println!("Hello World!");
+        led.stop_blink();
+        
     }
 }

@@ -277,6 +277,25 @@ pub fn msg_receive(chid: i32, msg: &mut MsgHeader, info: Option<&mut libc::_msg_
     }
 }
 
+pub fn msg_receive_pulse(chid: i32, msg: &mut MsgHeader, info: Option<&mut libc::_msg_info64>) -> i32 {
+    unsafe {
+        let bytes = std::mem::size_of::<MsgHeader>();
+        let msg_info = match info {
+            Some(x) => {x},
+            None => {::core::ptr::null_mut()}
+        };
+
+        libc::MsgReceivePulse(
+            chid as c_int,
+            msg as *const _ as *mut c_void,
+            bytes,
+            msg_info
+        )
+    }
+}
+
+
+
 // pub fn msg_send(coid: i32, msg: MsgInfo, ){
 //     unsafe {
 //         MsgSend(

@@ -29,18 +29,18 @@ const GPIO2_ADDRESS: usize = 0x481AC000;
 //     }
 // }
 
-pub struct HAL {
-}
-impl HAL {
-    pub fn gpio0() -> GPIORegister {
-        GPIORegister::new(GPIO0_ADDRESS)
-    }
-    pub fn gpio1() -> GPIORegister {
-      GPIORegister::new(GPIO1_ADDRESS)
-    }
-    pub fn gpio2() -> GPIORegister {
-        GPIORegister::new(GPIO2_ADDRESS)
-    }
-}
+// pub struct HAL {
+// }
+// impl HAL {
+//     pub fn gpio0() -> GPIORegister {
+//         GPIORegister::new(GPIO0_ADDRESS)
+//     }
+//     pub fn gpio1() -> GPIORegister {
+//       GPIORegister::new(GPIO1_ADDRESS)
+//     }
+//     pub fn gpio2() -> GPIORegister {
+//         GPIORegister::new(GPIO2_ADDRESS)
+//     }
+// }
 
 // TODO: if ambitious, implement it like the hal crates do it, per pin, so take ownership of a pin.

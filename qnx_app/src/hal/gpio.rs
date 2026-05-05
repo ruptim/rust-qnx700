@@ -1,5 +1,5 @@
 #![feature(once_cell_get_mut)]
-use std::{ops::Deref, sync::OnceLock};
+use std::{fmt, ops::Deref, sync::OnceLock};
 
 #[cfg(target_arch = "x86_64")]
 use festo_sim::{
@@ -31,6 +31,24 @@ const GPIO_DATAIN: usize = 0x138;
 const GPIO_DEBOUNCE_ENABLE: usize = 0x150;
 const GPIO_DEBOUNCINGTIME: usize = 0x154;
 
+#[derive(Hash, Eq, PartialEq, Copy, Clone, Debug)]
+pub enum Port {
+    Port0,
+    Port1,
+    Port2,
+}
+
+impl fmt::Display for Port {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let s = match self {
+            Port::Port0 => "Port0",
+            Port::Port1 => "Port1",
+            Port::Port2 => "Port2",
+        };
+        write!(f, "{}", s)
+    }
+}
+
 #[derive(Clone, Copy)]
 pub enum InterruptTrigger {
     RisingEdge,
@@ -52,12 +70,14 @@ impl Deref for InterruptTrigger {
 }
 
 pub struct GPIORegister {
+    port: Port,
     gpio_bank: usize,
 }
 
 impl GPIORegister {
-    pub fn new(address: usize) -> Self {
+    pub fn new(port: Port, address: usize) -> Self {
         Self {
+            port,
             gpio_bank: mmap_device_io(GPIO_LENGTH, address as u64),
         }
     }
@@ -140,7 +160,7 @@ impl GPIORegister {
         self.write(GPIO_IRQSTATUS_1, u32::MAX);
     }
 
-     pub fn clear_pin_pending_interrupt(&self, pin: u8) {
+    pub fn clear_pin_pending_interrupt(&self, pin: u8) {
         self.unset_pin(GPIO_IRQSTATUS_1, pin);
     }
 
@@ -151,10 +171,9 @@ impl GPIORegister {
     pub fn set_pin_mode(&self, pin: u8, output: bool) {
         if output {
             self.set_pin(GPIO_OE, pin);
-        }else{
+        } else {
             self.unset_pin(GPIO_OE, pin);
         }
-        
     }
 
     #[cfg(target_arch = "arm")]
@@ -170,16 +189,12 @@ impl GPIORegister {
     }
 }
 
-
-
-
 pub struct Pin {
     reg: GPIORegister,
     pin: u8,
 }
 
 impl Pin {
-
     pub fn set_mode(&self, output: bool) {
         self.reg.set_pin_mode(self.pin, output);
     }
@@ -193,7 +208,7 @@ impl Pin {
     }
 
     #[cfg(target_arch = "arm")]
-    pub fn toggle(&mut self){
+    pub fn toggle(&mut self) {
         self.reg.toggle_pin_output(self.pin);
     }
 
@@ -205,28 +220,23 @@ impl Pin {
         self.reg.set_interrupt(self.pin, triggers);
     }
 
-    pub fn unset_interrupt(&self, triggers: &[InterruptTrigger]){
+    pub fn unset_interrupt(&self, triggers: &[InterruptTrigger]) {
         self.reg.unset_interrupt(self.pin, triggers);
     }
 
     pub fn get_irq(&self) -> bool {
-        self.reg.get_pending_interrupts() & (0x1 <<self.pin) == 1
+        self.reg.get_pending_interrupts() & (0x1 << self.pin) == 1
     }
 
-    pub fn clear_irqs(&self){
+    pub fn clear_irqs(&self) {
         self.reg.clear_all_pending_interrupts();
     }
 
     #[cfg(target_arch = "arm")]
-    pub fn set_debounce(&self){
+    pub fn set_debounce(&self) {
         self.reg.set_pin_debounce(self.pin);
     }
-
 }
-
-
-
-
 
 static mut DEVICE_PERIPHERALS: bool = false;
 pub struct Peripherals {
@@ -257,13 +267,15 @@ const GPIO1_ADDRESS: usize = 0x4804C000;
 const GPIO2_ADDRESS: usize = 0x481AC000;
 
 
+pub trait GPIO{}
+
 pub struct GPIO0 {
     reg: Option<GPIORegister>,
 }
 impl GPIO0 {
     pub fn new() -> Self {
         GPIO0 {
-            reg: Some(GPIORegister::new(GPIO0_ADDRESS)),
+            reg: Some(GPIORegister::new(Port::Port0,GPIO0_ADDRESS)),
         }
     }
 }
@@ -275,7 +287,7 @@ impl Deref for GPIO0 {
         &self.reg.as_ref().unwrap()
     }
 }
-
+impl GPIO for GPIO0 {}
 
 pub struct GPIO1 {
     reg: Option<GPIORegister>,
@@ -283,7 +295,7 @@ pub struct GPIO1 {
 impl GPIO1 {
     pub fn new() -> Self {
         GPIO1 {
-            reg: Some(GPIORegister::new(GPIO1_ADDRESS)),
+            reg: Some(GPIORegister::new(Port::Port1,GPIO1_ADDRESS)),
         }
     }
 }
@@ -295,7 +307,6 @@ impl Deref for GPIO1 {
         &self.reg.as_ref().unwrap()
     }
 }
-
 
 macro_rules! gpio {
     ($GPIOX:ident, $gpiox:ident, [
@@ -331,74 +342,80 @@ macro_rules! gpio {
     }
 }
 
+gpio!(
+    GPIO0,
+    gpio0,
+    [
+        (p00, 0),
+        (p01, 1),
+        (p02, 2),
+        (p03, 3),
+        (p04, 4),
+        (p05, 5),
+        (p06, 6),
+        (p07, 7),
+        (p08, 8),
+        (p09, 9),
+        (p10, 10),
+        (p11, 11),
+        (p12, 12),
+        (p13, 13),
+        (p14, 14),
+        (p15, 15),
+        (p16, 16),
+        (p17, 17),
+        (p18, 18),
+        (p19, 19),
+        (p20, 20),
+        (p21, 21),
+        (p22, 22),
+        (p23, 23),
+        (p24, 24),
+        (p25, 25),
+        (p26, 26),
+        (p27, 27),
+        (p28, 28),
+        (p29, 29),
+        (p30, 30),
+        (p31, 31),
+    ]
+);
 
-gpio!(GPIO0, gpio0, [
-    (p00, 0),
-    (p01, 1),
-    (p02, 2),
-    (p03, 3),
-    (p04, 4),
-    (p05, 5),
-    (p06, 6),
-    (p07, 7),
-    (p08, 8),
-    (p09, 9),
-    (p10, 10),
-    (p11, 11),
-    (p12, 12),
-    (p13, 13),
-    (p14, 14),
-    (p15, 15),
-    (p16, 16),
-    (p17, 17),
-    (p18, 18),
-    (p19, 19),
-    (p20, 20),
-    (p21, 21),
-    (p22, 22),
-    (p23, 23),
-    (p24, 24),
-    (p25, 25),
-    (p26, 26),
-    (p27, 27),
-    (p28, 28),
-    (p29, 29),
-    (p30, 30),
-    (p31, 31),
-]);
-
-gpio!(GPIO1, gpio1, [
-    (p00, 0),
-    (p01, 1),
-    (p02, 2),
-    (p03, 3),
-    (p04, 4),
-    (p05, 5),
-    (p06, 6),
-    (p07, 7),
-    (p08, 8),
-    (p09, 9),
-    (p10, 10),
-    (p11, 11),
-    (p12, 12),
-    (p13, 13),
-    (p14, 14),
-    (p15, 15),
-    (p16, 16),
-    (p17, 17),
-    (p18, 18),
-    (p19, 19),
-    (p20, 20),
-    (p21, 21),
-    (p22, 22),
-    (p23, 23),
-    (p24, 24),
-    (p25, 25),
-    (p26, 26),
-    (p27, 27),
-    (p28, 28),
-    (p29, 29),
-    (p30, 30),
-    (p31, 31),
-]);
-
+gpio!(
+    GPIO1,
+    gpio1,
+    [
+        (p00, 0),
+        (p01, 1),
+        (p02, 2),
+        (p03, 3),
+        (p04, 4),
+        (p05, 5),
+        (p06, 6),
+        (p07, 7),
+        (p08, 8),
+        (p09, 9),
+        (p10, 10),
+        (p11, 11),
+        (p12, 12),
+        (p13, 13),
+        (p14, 14),
+        (p15, 15),
+        (p16, 16),
+        (p17, 17),
+        (p18, 18),
+        (p19, 19),
+        (p20, 20),
+        (p21, 21),
+        (p22, 22),
+        (p23, 23),
+        (p24, 24),
+        (p25, 25),
+        (p26, 26),
+        (p27, 27),
+        (p28, 28),
+        (p29, 29),
+        (p30, 30),
+        (p31, 31),
+    ]
+);

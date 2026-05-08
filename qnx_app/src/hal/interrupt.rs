@@ -22,9 +22,18 @@ use qnx_libs::{
     MsgHeader,
 };
 
-use crate::hal::gpio::{self, Peripherals, Port};
+use crate::{com::pubsub::Event, hal::gpio::{self, Peripherals, PinNr, Port}};
 
-type PinNr = u8;
+
+
+pub trait InterruptDriven: Send + Sync{
+   fn update(&mut self); 
+   fn get_pin_nr(&self) -> PinNr;
+   fn get_port(&self) -> Port;
+}
+
+
+
 #[derive(Hash, Eq, PartialEq)]
 struct RecKey(Port, PinNr);
 impl fmt::Display for RecKey {
@@ -41,7 +50,7 @@ struct RecEntry(i32, Sender<()>);
 
 pub struct InterruptHandler {
     // receipients: Mutex<HashMap<RecKey,Sender<()>>>,
-    receipients: Arc<Mutex<HashMap<Port, HashMap<PinNr, Sender<()>>>>>,
+    receipients: Arc<Mutex<HashMap<Port, HashMap<PinNr, Box<dyn InterruptDriven>>>>>,
     intr_ids: Arc<Mutex<HashMap<Port, i32>>>,
     run: Arc<AtomicBool>,
     conid: i32,
@@ -81,15 +90,15 @@ impl InterruptHandler {
         }
     }
 
-    pub fn register_interrupt(&mut self, port: Port, pin: PinNr) -> Receiver<()> {
-        self.register_innterrupt_attach(port);
-        let (s, r) = channel::<()>();
+    pub fn register_interrupt(&mut self, sensor: Box<dyn InterruptDriven>) {
+        
+        
+        self.register_innterrupt_attach(sensor.get_port());
 
-        if let Some(m) = self.receipients.lock().unwrap().get_mut(&port) {
-            m.insert(pin, s);
+        if let Some(m) = self.receipients.lock().unwrap().get_mut(&sensor.get_port()) {
+            m.insert(sensor.get_pin_nr(), sensor);
         }
 
-        r
     }
 
     pub fn unregister_interrupt(&mut self, port: Port, pin: PinNr) {
@@ -126,7 +135,7 @@ impl InterruptHandler {
         }
     }
 
-    pub fn run_interrupt_handler(&self) {
+    pub fn run_interrupt_handler(&mut self) {
         let subscribers = Arc::clone(&self.receipients);
         let intr_ids = Arc::clone(&self.intr_ids);
         let chid = self.chid.clone();
@@ -162,28 +171,30 @@ impl InterruptHandler {
                         }
                         Port::Port2 => todo!(),
                     };
-
-                    /* notify all registersed pins that are pending */
-                    if let Some(subs) = subscribers.lock().unwrap().get(&port) {
-                        if subs.len() == 0 {break;}
-                        
-                        for i in 0..u32::BITS-1 {
-                            if status_reg & (0x1 << i) == 0 { continue;}
-
-                            if let Some(s) = subs.get(&(i as u8)) {
-                                if s.send(()).is_err() {
-                                    println!("[InterruptHandler] Failed to dispatch message to receipient.");
-                                }
-                            }
-                        }
-                    }
-
                     /* unmask the interrupt */
                     let intr_id =
                         intr_ids.lock().unwrap().get(&port).cloned().expect(
                             "[InterruptHandler] Interrupt numbers map was not initialized!",
                         );
                     interrupt_unmask(intr, intr_id);
+
+
+
+                    /* notify all registersed pins that are pending */
+                    if let Some(subs) = subscribers.lock().unwrap().get_mut(&port) {
+                        if subs.len() == 0 {break;}
+                        
+                        for i in 0..u32::BITS-1 {
+                            if status_reg & (0x1 << i) == 0 { continue;}
+
+                            if let Some(s) = subs.get_mut(&(i as u8)) {
+                                s.update();
+                                
+                            }
+                        }
+                    }
+
+                    
                 }
             }
         });

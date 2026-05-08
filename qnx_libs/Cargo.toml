@@ -4,5 +4,6 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-libc = {path= "../../libc", default-features = false}
+# libc = {path= "../../libc", default-features = false}
+libc = {git = "https://github.com/ruptim/rust-qnx-libc", branch = "libc-0.2"}
 cty ={ version = "*"}

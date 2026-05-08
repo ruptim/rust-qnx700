@@ -3,9 +3,10 @@
 members = [
     "qnx_app",
     "qnx_libs",
-    "festo_sim",
+    "festo_sim", "sandbox",
 ]
 resolver = "2"
+
 
 
 

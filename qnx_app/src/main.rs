@@ -1,18 +1,18 @@
+#![allow(dead_code)]
 
 mod examples;
 
 mod hal;
+mod com;
 
 use hal::gpio;
 
 use festo_sim::simulation_start;
-use libc::{c_int, c_void, sigevent, sigval};
+use libc::{c_int, c_void, sigevent};
 
 #[cfg(target_arch = "x86_64")]
 use festo_sim::{
-    inout::{in32, out32},
-    mman::mmap_device_io,
-    neutrino::{interrupt_attach, interrupt_attach_event, interrupt_unmask,interrupt_mask},
+    neutrino::{ interrupt_attach_event, interrupt_unmask},
 };
 
 #[cfg(target_arch = "arm")]
@@ -22,15 +22,13 @@ use qnx_libs::*;
 
 use std::{
     collections::HashMap,
-    sync::{Arc, Mutex, mpsc},
+    sync::{Arc, Mutex, mpsc::channel},
     thread::{self},
     time::Duration,
-    vec,
 };
 
-use std::sync::mpsc::channel;
 
-use crate::hal::gpio::{GPIORegister, Peripherals};
+use crate::{com::pubsub::Event, hal::{button::{Button, ButtonEvents}, gpio::{GPIORegister, Peripherals, Port}, interrupt::InterruptHandler}};
 
 // pub const SIGEV_PULSE: i32 = 4;
 const INTR_GPIO_PORT0: i32 = 97;
@@ -60,7 +58,7 @@ fn handle_interrupt(pulse_code: i8, ir_id: i32) {
             panic!("No gpio bank match for pulse code!")
         }
     };
-    let gpio = GPIORegister::new(gpio_bank_address);
+    let gpio = GPIORegister::new(Port::Port0, gpio_bank_address);
 
     let reg = gpio.get_pending_interrupts();
     gpio.clear_all_pending_interrupts();
@@ -126,39 +124,70 @@ fn main() {
         });
     }
 
-
-    
-    let gpio0 =GPIORegister::new(GPIO0_ADDRESS);
-
-
-
-    gpio0.set_interrupt(BUTTON_START_PIN, &[gpio::InterruptTrigger::RisingEdge, gpio::InterruptTrigger::FallingEdge]);
-    
-    
     let dp = Peripherals::take().unwrap();
+    let mut gpio0 = dp.gpio0.split();
     let mut gpio1 = dp.gpio1.split();
     gpio1.p12.set_high();
 
     let mut led = hal::led::LED::new(gpio1.p18);
     led.blink(500);
 
-    let conid = name_open("rust_server", 0);
 
-    let mut event: sigevent = sigev_pulse_init(
-        conid,
-        qnx_consts::SIGEV_PULSE_PRIO_INHERIT as i32,
-        PULSE_CODE_INTR_POTR0 as i32,
-        0 as *const i16 as *mut c_void,
+    
+
+    let (s, r) = channel::<Event>();
+
+    let rx = thread::spawn(move || {
+
+        loop {
+            match r.recv() {
+            Ok(x) => {println!("Received {}",x as u32)},
+            Err(_) => {},
+            };
+
+        };
+        
+    }); 
+
+
+    let mut handler = InterruptHandler::new();
+    handler.run_interrupt_handler();
+
+    // let rec_channel = handler.register_interrupt(Port::Port0, BUTTON_START_PIN);
+    Button::create(gpio0.p22, None, 
+        &mut handler, 
+        ButtonEvents{
+            pressed: Some(Event::ButtonStartPressed),
+            released: Some(Event::ButtonStartReleased),
+            short_press: Some(Event::ButtonStartShortPress),
+            long_press: Some(Event::ButtonStartLongPress),
+            ..Default::default()
+            }
+        ,
+        s.clone()
+        
     );
-    let ir_id = interrupt_attach_event(INTR_GPIO_PORT0 as c_int, &event as *const _, 0);
-    registered_intrs
-        .lock()
-        .unwrap()
-        .insert(PULSE_CODE_INTR_POTR0, ir_id);
+    
+
+    
+    
+   
+
 
     // =========================================
+    
+    // match rec_channel.recv() {
+    //     Ok(x) => { println!("Received Interrupt Notification!!")},
+    //     Err(_) => { println!("Received Interrupt Notification --- BUT ERROR!!")},
+    // }
 
+    // handler.unregister_interrupt(Port::Port0, BUTTON_START_PIN);
+    // match rec_channel.recv() {
+    //     Ok(x) => { println!("Received Interrupt Notification 2!!")},
+    //     Err(_) => { println!("Received Interrupt Notification --- BUT ERROR!!")},
+    // }
 
+    
     // let mut msg: MsgHeader = Default::default();
 
      loop {

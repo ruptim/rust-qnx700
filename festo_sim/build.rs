@@ -14,6 +14,7 @@ fn main() {
     let out_path = PathBuf::from(&out_dir);
 
     let qnx_target = env::var("QNX_TARGET").expect("QNX_TARGET not set");
+    let qnx_host = env::var("QNX_HOST").expect("QNX_HOST not set");
 
     println!("cargo:rerun-if-changed=simulation/src");
     println!("cargo:rerun-if-changed=build.rs");
@@ -24,14 +25,19 @@ fn main() {
     );
     println!("cargo:rustc-link-lib=dylib=c++");
 
+    unsafe {
+        std::env::set_var("CC", format!("{}/usr/bin/qcc", qnx_host));
+        std::env::set_var("CXX", format!("{}/usr/bin/q++", qnx_host));
+    }
 
-    
+
 
 
 
     let mut build = cc::Build::new();
     build.cpp(true);
-    build.compiler("q++");
+    build.compiler(format!("{}/usr/bin/q++",qnx_host));
+    // build.compiler("q++");
     build.debug(false);
     build.flag("-std=c++14");
     build.flag("-g");
@@ -106,7 +112,9 @@ fn main() {
             "simqnx_Out32",
             "simulationStart",
             "simInterruptUnmask",
+            "simInterruptMask",
             "simInterruptAttachEvent",
+            "simInterruptDetach",
             "simqnx_mmap_device_io",
         ];
 

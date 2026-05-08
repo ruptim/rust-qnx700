@@ -49,6 +49,11 @@ impl fmt::Display for Port {
     }
 }
 
+#[doc = "A pin number type."]
+pub type PinNr = u8;
+
+
+
 #[derive(Clone, Copy)]
 pub enum InterruptTrigger {
     RisingEdge,
@@ -69,6 +74,7 @@ impl Deref for InterruptTrigger {
     }
 }
 
+#[doc = "An abstraction over GPIO register allowing reading and writing operation per pin and full register."]
 pub struct GPIORegister {
     port: Port,
     gpio_bank: usize,
@@ -101,7 +107,7 @@ impl GPIORegister {
     }
 
     fn read_pin(&self, offset: usize, pin: u8) -> u32 {
-        self.read(offset) & (0x1 << pin)
+        (self.read(offset) >> pin) & 0x1 
     }
 
     pub fn set_pin_output_high(&self, pin: u8) {
@@ -113,7 +119,7 @@ impl GPIORegister {
     }
 
     pub fn read_pin_input(&self, pin: u8) -> u32 {
-        self.read_pin(GPIO_DATAIN, pin) & (0x1 << pin)
+        self.read_pin(GPIO_DATAIN, pin)
     }
 
     #[cfg(target_arch = "arm")]
@@ -189,12 +195,19 @@ impl GPIORegister {
     }
 }
 
+
+#[doc = "A generic pin type allowing configuration, reading and writing."]
 pub struct Pin {
     reg: GPIORegister,
-    pin: u8,
+    pub pin: PinNr,
+    pub port: Port
 }
 
 impl Pin {
+    pub fn get_pin_nr(&self) -> PinNr {
+        self.pin
+    }
+
     pub fn set_mode(&self, output: bool) {
         self.reg.set_pin_mode(self.pin, output);
     }
@@ -238,7 +251,10 @@ impl Pin {
     }
 }
 
+
 static mut DEVICE_PERIPHERALS: bool = false;
+
+#[doc = "A peripheral wrapper holding all hardware peripherals."]
 pub struct Peripherals {
     pub gpio0: GPIO0,
     pub gpio1: GPIO1,
@@ -267,7 +283,6 @@ const GPIO1_ADDRESS: usize = 0x4804C000;
 const GPIO2_ADDRESS: usize = 0x481AC000;
 
 
-pub trait GPIO{}
 
 pub struct GPIO0 {
     reg: Option<GPIORegister>,
@@ -287,7 +302,6 @@ impl Deref for GPIO0 {
         &self.reg.as_ref().unwrap()
     }
 }
-impl GPIO for GPIO0 {}
 
 pub struct GPIO1 {
     reg: Option<GPIORegister>,
@@ -308,14 +322,16 @@ impl Deref for GPIO1 {
     }
 }
 
+#[doc = "Creates a module with a `Parts` type and implementation for a given gpio."]
 macro_rules! gpio {
-    ($GPIOX:ident, $gpiox:ident, [
+    ($GPIOX:ident, $gpiox:ident, $portx:expr, [
         $(($pxi:ident, $i:expr),)+ // Accept pairs: (name, index)
     ]) => {
         /// GPIO
         pub mod $gpiox {
             use crate::hal::gpio::$GPIOX;
             use crate::hal::gpio::Pin;
+
 
             // GPIO parts
             #[allow(dead_code)]
@@ -332,7 +348,7 @@ macro_rules! gpio {
                pub fn split(self) -> Parts {
                     Parts {
                         $(
-                            $pxi: Pin{reg: $GPIOX::new().reg.unwrap(), pin: $i},
+                            $pxi: Pin{reg: $GPIOX::new().reg.unwrap(), pin: $i, port: $portx},
                         )+
                     }
                 }
@@ -345,6 +361,7 @@ macro_rules! gpio {
 gpio!(
     GPIO0,
     gpio0,
+    super::Port::Port0,
     [
         (p00, 0),
         (p01, 1),
@@ -384,6 +401,7 @@ gpio!(
 gpio!(
     GPIO1,
     gpio1,
+    super::Port::Port1,
     [
         (p00, 0),
         (p01, 1),

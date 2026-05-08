@@ -49,6 +49,7 @@ impl LED {
                 thread::sleep(Duration::from_millis(freq_ms));
                 
             };
+            pin.lock().ok().expect("Pin not accessable").set_low();
         });
         
     }
